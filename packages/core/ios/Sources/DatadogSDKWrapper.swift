@@ -29,6 +29,30 @@ public class DatadogSDKWrapper {
 
     internal private(set) var loggerConfiguration = DatadogLogs.Logger.Configuration()
 
+    /// Name of the Datadog core instance used by the React Native SDK.
+    public internal(set) var instanceName: String = CoreRegistry.defaultInstanceName
+
+    /// The Datadog core instance used by the React Native SDK.
+    /// Use it instead of `CoreRegistry.default`, so that the SDK never reads from or writes to
+    /// another instance (for example the host app's default instance in a brownfield app).
+    public var core: DatadogCoreProtocol {
+        CoreRegistry.instance(named: instanceName)
+    }
+
+    /// Returns true if the core instance used by the React Native SDK is initialized.
+    public var isInitialized: Bool {
+        Datadog.isInitialized(instanceName: instanceName)
+    }
+
+    /// True once the React Native SDK initialized its own core instance.
+    internal var hasInitializedCore = false
+
+    /// True while the core instance initialized by the React Native SDK is running.
+    /// A later initialization (for example from JS after `initializeFromNative`) keeps this instance.
+    internal var isCoreBound: Bool {
+        hasInitializedCore && isInitialized
+    }
+
     private init() { }
 
     public func addOnSdkInitializedListener(listener: @escaping OnSdkInitializedListener) {
@@ -41,7 +65,12 @@ public class DatadogSDKWrapper {
         loggerConfiguration: DatadogLogs.Logger.Configuration,
         trackingConsent: TrackingConsent
     ) -> Void {
-        let core = Datadog.initialize(with: coreConfiguration, trackingConsent: trackingConsent)
+        let core = Datadog.initialize(
+            with: coreConfiguration,
+            trackingConsent: trackingConsent,
+            instanceName: instanceName
+        )
+        hasInitializedCore = true
 
         for listener in onSdkInitializedListeners {
             listener(core)
@@ -55,7 +84,7 @@ public class DatadogSDKWrapper {
     private var webviewMessageEmitter: InternalExtension<WebViewTracking>.AbstractMessageEmitter?
 
     internal func enableWebviewTracking() {
-        webviewMessageEmitter = WebViewTracking._internal.messageEmitter(in: CoreRegistry.default)
+        webviewMessageEmitter = WebViewTracking._internal.messageEmitter(in: core)
     }
 
     internal func sendWebviewMessage(body: NSString) throws {

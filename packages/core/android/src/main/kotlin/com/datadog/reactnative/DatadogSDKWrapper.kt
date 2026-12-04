@@ -10,6 +10,7 @@ package com.datadog.reactnative
 import android.content.Context
 import com.datadog.android.Datadog
 import com.datadog.android.api.InternalLogger
+import com.datadog.android.api.SdkCore
 import com.datadog.android.api.feature.FeatureSdkCore
 import com.datadog.android.core.InternalSdkCore
 import com.datadog.android.core.configuration.Configuration
@@ -25,6 +26,33 @@ import com.facebook.react.bridge.ReadableMap
 object DatadogSDKWrapperStorage {
     internal val onInitializedListeners: MutableList<(InternalSdkCore) -> Unit> = mutableListOf()
     private var core: InternalSdkCore? = null
+
+    /**
+     * Name of the Datadog core instance used by the React Native SDK.
+     * `null` means the default instance.
+     */
+    @Volatile
+    var instanceName: String? = null
+        internal set
+
+    /**
+     * Returns the Datadog core instance used by the React Native SDK.
+     * Use it instead of `Datadog.getInstance()`, so that the SDK never reads from or writes to
+     * another instance (for example the host app's default instance in a brownfield app).
+     */
+    fun getSdkCore(): SdkCore = Datadog.getInstance(instanceName)
+
+    /**
+     * True once the React Native SDK initialized its own core instance.
+     */
+    @Volatile
+    internal var hasInitializedCore = false
+
+    /**
+     * True while the core instance initialized by the React Native SDK is running.
+     * A later initialization (for example from JS after `initFromNative`) keeps this instance.
+     */
+    internal fun isCoreBound(): Boolean = hasInitializedCore && Datadog.isInitialized(instanceName)
 
     /**
      * Adds a Listener called when the core is initialized.
@@ -52,7 +80,7 @@ internal class DatadogSDKWrapper : DatadogWrapper {
     private var webViewProxy: WebViewTracking._InternalWebViewProxy? = null
         get() {
             if (field == null && isInitialized()) {
-                field = WebViewTracking._InternalWebViewProxy(Datadog.getInstance())
+                field = WebViewTracking._InternalWebViewProxy(DatadogSDKWrapperStorage.getSdkCore())
             }
 
             return field
@@ -67,7 +95,15 @@ internal class DatadogSDKWrapper : DatadogWrapper {
         configuration: Configuration,
         consent: TrackingConsent
     ) {
-        val core = Datadog.initialize(context, configuration, consent)
+        val core = Datadog.initialize(
+            DatadogSDKWrapperStorage.instanceName,
+            context,
+            configuration,
+            consent
+        )
+        if (core != null) {
+            DatadogSDKWrapperStorage.hasInitializedCore = true
+        }
         DatadogSDKWrapperStorage.notifyOnInitializedListeners(core as InternalSdkCore)
     }
 
@@ -77,17 +113,17 @@ internal class DatadogSDKWrapper : DatadogWrapper {
         email: String?,
         extraInfo: Map<String, Any?>
     ) {
-        Datadog.setUserInfo(id, name, email, extraInfo)
+        Datadog.setUserInfo(id, name, email, extraInfo, DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun addUserExtraInfo(
         extraInfo: Map<String, Any?>
     ) {
-        Datadog.addUserProperties(extraInfo)
+        Datadog.addUserProperties(extraInfo, DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun clearUserInfo() {
-        Datadog.clearUserInfo()
+        Datadog.clearUserInfo(DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun setAccountInfo(
@@ -95,17 +131,17 @@ internal class DatadogSDKWrapper : DatadogWrapper {
         name: String?,
         extraInfo: Map<String, Any?>
     ) {
-        Datadog.setAccountInfo(id, name, extraInfo)
+        Datadog.setAccountInfo(id, name, extraInfo, DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun addAccountExtraInfo(
         extraInfo: Map<String, Any?>
     ) {
-        Datadog.addAccountExtraInfo(extraInfo)
+        Datadog.addAccountExtraInfo(extraInfo, DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun clearAccountInfo() {
-        Datadog.clearAccountInfo()
+        Datadog.clearAccountInfo(DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun addRumGlobalAttribute(key: String, value: Any?) {
@@ -129,7 +165,7 @@ internal class DatadogSDKWrapper : DatadogWrapper {
     }
 
     override fun setTrackingConsent(trackingConsent: TrackingConsent) {
-        Datadog.setTrackingConsent(trackingConsent)
+        Datadog.setTrackingConsent(trackingConsent, DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun consumeWebviewEvent(message: String) {
@@ -137,15 +173,15 @@ internal class DatadogSDKWrapper : DatadogWrapper {
     }
 
     override fun isInitialized(): Boolean {
-        return Datadog.isInitialized()
+        return Datadog.isInitialized(DatadogSDKWrapperStorage.instanceName)
     }
 
     override fun getRumMonitor(): RumMonitor {
-        return GlobalRumMonitor.get(Datadog.getInstance())
+        return GlobalRumMonitor.get(DatadogSDKWrapperStorage.getSdkCore())
     }
 
     override fun clearAllData() {
-        return Datadog.clearAllData(Datadog.getInstance())
+        return Datadog.clearAllData(DatadogSDKWrapperStorage.getSdkCore())
     }
 }
 

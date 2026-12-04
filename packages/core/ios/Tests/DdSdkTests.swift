@@ -37,6 +37,128 @@ class DdSdkTests: XCTestCase {
     override func tearDown() {
         DatadogSDKWrapper.shared.onSdkInitializedListeners = []
         Datadog.internalFlushAndDeinitialize()
+        Datadog.internalFlushAndDeinitialize(instanceName: Self.embeddedInstanceName)
+        DatadogSDKWrapper.shared.instanceName = CoreRegistry.defaultInstanceName
+        DatadogSDKWrapper.shared.hasInitializedCore = false
+    }
+
+    private static let embeddedInstanceName = "embedded-instance"
+
+    private func makeSdkImplementation() -> DdSdkImplementation {
+        DdSdkImplementation(
+            mainDispatchQueue: DispatchQueueMock(),
+            jsDispatchQueue: DispatchQueueMock(),
+            jsRefreshRateMonitor: JSRefreshRateMonitor(),
+            RUMMonitorProvider: { MockRUMMonitor() },
+            RUMMonitorInternalProvider: { nil }
+        )
+    }
+
+    func testSDKInitializationUsesDefaultInstanceWhenNoInstanceNameIsSet() {
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        XCTAssertEqual(DatadogSDKWrapper.shared.instanceName, CoreRegistry.defaultInstanceName)
+        XCTAssertTrue(Datadog.isInitialized())
+        XCTAssertFalse(Datadog.isInitialized(instanceName: Self.embeddedInstanceName))
+    }
+
+    func testSDKInitializationUsesNamedInstanceWhenInstanceNameIsSet() {
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(instanceName: Self.embeddedInstanceName as NSString),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        XCTAssertEqual(DatadogSDKWrapper.shared.instanceName, Self.embeddedInstanceName)
+        XCTAssertTrue(Datadog.isInitialized(instanceName: Self.embeddedInstanceName))
+        XCTAssertFalse(Datadog.isInitialized())
+    }
+
+    func testSecondInitializationKeepsTheRunningNamedInstance() {
+        // Given: the React Native SDK runs its named instance (for example after `initializeFromNative`)
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(instanceName: Self.embeddedInstanceName as NSString),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        // When: JS initializes again without an instance name
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        // Then: the React Native SDK keeps its instance and does not create or attach to the default one
+        XCTAssertEqual(DatadogSDKWrapper.shared.instanceName, Self.embeddedInstanceName)
+        XCTAssertFalse(Datadog.isInitialized())
+    }
+
+    func testEmptyInstanceNameUsesDefaultInstance() {
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(instanceName: ""),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        XCTAssertEqual(DatadogSDKWrapper.shared.instanceName, CoreRegistry.defaultInstanceName)
+        XCTAssertTrue(Datadog.isInitialized())
+    }
+
+    func testHostCanInitializeDefaultInstanceAfterNamedInstance() throws {
+        // Given: the React Native SDK initialized first, with its own instance name
+        makeSdkImplementation().initialize(
+            configuration: .mockAny(instanceName: Self.embeddedInstanceName as NSString),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        // When: the host app initializes the default instance
+        Datadog.initialize(
+            with: Datadog.Configuration(clientToken: "host-token", env: "host-env"),
+            trackingConsent: .granted
+        )
+
+        // Then: both instances run side by side
+        XCTAssertTrue(Datadog.isInitialized())
+        let hostCore = try XCTUnwrap(CoreRegistry.default as? DatadogCore)
+        let rnCore = try XCTUnwrap(CoreRegistry.instance(named: Self.embeddedInstanceName) as? DatadogCore)
+        XCTAssertFalse(rnCore === hostCore)
+    }
+
+    func testNamedInstanceIsIsolatedFromHostDefaultInstance() throws {
+        // Given: the host app initialized the default instance first
+        Datadog.initialize(
+            with: Datadog.Configuration(clientToken: "host-token", env: "host-env"),
+            trackingConsent: .granted
+        )
+        let hostCore = try XCTUnwrap(CoreRegistry.default as? DatadogCore)
+
+        // When: the React Native SDK initializes with its own instance name
+        let sdk = makeSdkImplementation()
+        sdk.initialize(
+            configuration: .mockAny(instanceName: Self.embeddedInstanceName as NSString),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+        sdk.setUserInfo(
+            userInfo: NSDictionary(dictionary: ["id": "rn-user"]),
+            resolve: mockResolve,
+            reject: mockReject
+        )
+
+        // Then: the React Native SDK does not attach to the host instance
+        XCTAssertTrue(Datadog.isInitialized(instanceName: Self.embeddedInstanceName))
+        XCTAssertTrue(CoreRegistry.default as? DatadogCore === hostCore)
+
+        let rnCore = try XCTUnwrap(CoreRegistry.instance(named: Self.embeddedInstanceName) as? DatadogCore)
+        XCTAssertFalse(rnCore === hostCore)
+        XCTAssertEqual(rnCore.contextProvider.read().userInfo?.id, "rn-user")
+        XCTAssertNil(hostCore.contextProvider.read().userInfo?.id)
     }
 
     func testSDKInitialization() {
@@ -2045,7 +2167,8 @@ extension DdSdkConfiguration {
         rumConfiguration: RumConfiguration? = makeDefaultRumConfiguration(),
         logsConfiguration: LogsConfiguration? = makeDefaultLogsConfiguration(),
         traceConfiguration: TraceConfiguration? = makeDefaultTraceConfiguration(),
-        configurationForTelemetry: NSDictionary? = nil
+        configurationForTelemetry: NSDictionary? = nil,
+        instanceName: String? = nil
     ) -> DdSdkConfiguration {
         return DdSdkConfiguration(
             additionalConfiguration: additionalConfiguration,
@@ -2062,7 +2185,8 @@ extension DdSdkConfiguration {
             rumConfiguration: rumConfiguration,
             logsConfiguration: logsConfiguration,
             traceConfiguration: traceConfiguration,
-            configurationForTelemetry: configurationForTelemetry?.asConfigurationForTelemetry()
+            configurationForTelemetry: configurationForTelemetry?.asConfigurationForTelemetry(),
+            instanceName: instanceName
         )
     }
 }
@@ -2101,7 +2225,8 @@ extension NSDictionary {
         rumConfiguration: NSDictionary? = DefaultRumConfigurationDict,
         logsConfiguration: NSDictionary? = DefaultLogsConfigurationDict,
         traceConfiguration: NSDictionary? = DefaultTraceConfigurationDict,
-        configurationForTelemetry: NSDictionary? = nil
+        configurationForTelemetry: NSDictionary? = nil,
+        instanceName: NSString? = nil
     ) -> NSDictionary {
         let config = NSMutableDictionary()
         let rumConfig = NSMutableDictionary()
@@ -2124,6 +2249,7 @@ extension NSDictionary {
         config["logsConfiguration"] = logsConfig
         config["traceConfiguration"] = traceConfig
         config["configurationForTelemetry"] = configurationForTelemetry
+        config["instanceName"] = instanceName
 
         rumConfig["applicationId"] = rumConfiguration?["applicationId"]
         rumConfig["sesionSampleRate"] = rumConfiguration?["sessionSampleRate"]
