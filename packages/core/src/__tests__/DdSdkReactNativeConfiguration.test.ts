@@ -46,6 +46,7 @@ describe('DdSdkReactNativeConfiguration', () => {
                   "batchSize": "MEDIUM",
                   "clientToken": "fake-client-token",
                   "env": "fake-env",
+                  "instanceName": undefined,
                   "logsConfiguration": LogsConfiguration {
                     "bundleLogsWithRum": true,
                     "bundleLogsWithTraces": true,
@@ -187,6 +188,7 @@ describe('DdSdkReactNativeConfiguration', () => {
                   "batchSize": "LARGE",
                   "clientToken": "fake-client-token",
                   "env": "fake-env",
+                  "instanceName": undefined,
                   "logsConfiguration": LogsConfiguration {
                     "bundleLogsWithRum": true,
                     "bundleLogsWithTraces": true,
@@ -309,6 +311,7 @@ describe('DdSdkReactNativeConfiguration', () => {
                   "batchSize": "MEDIUM",
                   "clientToken": "",
                   "env": "",
+                  "instanceName": undefined,
                   "logsConfiguration": LogsConfiguration {
                     "bundleLogsWithRum": false,
                     "bundleLogsWithTraces": false,
