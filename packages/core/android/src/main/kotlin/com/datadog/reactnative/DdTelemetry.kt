@@ -26,6 +26,7 @@ class DdTelemetry {
     private var telemetryProxy: _InternalProxy._TelemetryProxy? = null
         get() {
             val instanceName = DatadogSDKWrapperStorage.instanceName
+
             if (field == null && Datadog.isInitialized(instanceName)) {
                 field = Datadog._internalProxy(instanceName)._telemetry
             }
