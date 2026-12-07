@@ -32,6 +32,7 @@ describe('FileBasedConfiguration', () => {
                   "clientToken": "fake-client-token",
                   "env": "fake-env",
                   "initializationMode": "SYNC",
+                  "instanceName": "test-instance",
                   "logsConfiguration": LogsConfiguration {
                     "bundleLogsWithRum": true,
                     "bundleLogsWithTraces": true,
@@ -171,6 +172,7 @@ describe('FileBasedConfiguration', () => {
                   "clientToken": "fake-client-token",
                   "env": "fake-env",
                   "initializationMode": "SYNC",
+                  "instanceName": undefined,
                   "logsConfiguration": undefined,
                   "proxyConfiguration": undefined,
                   "rumConfiguration": RumConfiguration {
@@ -250,6 +252,7 @@ describe('FileBasedConfiguration', () => {
                   "clientToken": "fake-client-token",
                   "env": "fake-env",
                   "initializationMode": "SYNC",
+                  "instanceName": undefined,
                   "logsConfiguration": undefined,
                   "proxyConfiguration": undefined,
                   "rumConfiguration": RumConfiguration {
