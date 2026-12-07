@@ -49,6 +49,19 @@ object DatadogSDKWrapperStorage {
     internal var hasInitializedCore = false
 
     /**
+     * True once initialization chose the core instance ([instanceName]).
+     * Before that, the React Native SDK does not know which instance it uses, so it must not use any:
+     * the default instance can belong to the host app in a brownfield app.
+     */
+    @Volatile
+    internal var isInstanceResolved = false
+
+    /**
+     * Returns true if the core instance used by the React Native SDK is chosen and initialized.
+     */
+    internal fun isInitialized(): Boolean = isInstanceResolved && Datadog.isInitialized(instanceName)
+
+    /**
      * True while the core instance initialized by the React Native SDK is running.
      * A later initialization (for example from JS after `initFromNative`) keeps this instance.
      */
@@ -101,10 +114,12 @@ internal class DatadogSDKWrapper : DatadogWrapper {
             configuration,
             consent
         )
-        if (core != null) {
+        // `core` is null when the initialization fails: do not throw into the host app.
+        if (core is InternalSdkCore) {
+            DatadogSDKWrapperStorage.isInstanceResolved = true
             DatadogSDKWrapperStorage.hasInitializedCore = true
+            DatadogSDKWrapperStorage.notifyOnInitializedListeners(core)
         }
-        DatadogSDKWrapperStorage.notifyOnInitializedListeners(core as InternalSdkCore)
     }
 
     override fun setUserInfo(
@@ -173,7 +188,7 @@ internal class DatadogSDKWrapper : DatadogWrapper {
     }
 
     override fun isInitialized(): Boolean {
-        return Datadog.isInitialized(DatadogSDKWrapperStorage.instanceName)
+        return DatadogSDKWrapperStorage.isInitialized()
     }
 
     override fun getRumMonitor(): RumMonitor {

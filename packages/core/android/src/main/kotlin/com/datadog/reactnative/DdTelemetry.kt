@@ -25,10 +25,8 @@ class DdTelemetry {
     // and make sure it is only after SDK is initialized.
     private var telemetryProxy: _InternalProxy._TelemetryProxy? = null
         get() {
-            val instanceName = DatadogSDKWrapperStorage.instanceName
-
-            if (field == null && Datadog.isInitialized(instanceName)) {
-                field = Datadog._internalProxy(instanceName)._telemetry
+            if (field == null && DatadogSDKWrapperStorage.isInitialized()) {
+                field = Datadog._internalProxy(DatadogSDKWrapperStorage.instanceName)._telemetry
             }
 
             return field

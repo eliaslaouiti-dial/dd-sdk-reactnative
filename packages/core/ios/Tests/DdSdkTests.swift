@@ -40,6 +40,7 @@ class DdSdkTests: XCTestCase {
         Datadog.internalFlushAndDeinitialize(instanceName: Self.embeddedInstanceName)
         DatadogSDKWrapper.shared.instanceName = CoreRegistry.defaultInstanceName
         DatadogSDKWrapper.shared.hasInitializedCore = false
+        DatadogSDKWrapper.shared.isInstanceResolved = false
     }
 
     private static let embeddedInstanceName = "embedded-instance"
@@ -159,6 +160,37 @@ class DdSdkTests: XCTestCase {
         XCTAssertFalse(rnCore === hostCore)
         XCTAssertEqual(rnCore.contextProvider.read().userInfo?.id, "rn-user")
         XCTAssertNil(hostCore.contextProvider.read().userInfo?.id)
+    }
+
+    func testWrapperDoesNotUseHostDefaultInstanceBeforeInitialization() {
+        // Given: the host app initialized the default instance, the React Native SDK is not initialized yet
+        Datadog.initialize(
+            with: Datadog.Configuration(clientToken: "host-token", env: "host-env"),
+            trackingConsent: .granted
+        )
+
+        // Then: the React Native SDK does not know its instance yet, so it uses none
+        XCTAssertFalse(DatadogSDKWrapper.shared.isInitialized)
+        XCTAssertTrue(DatadogSDKWrapper.shared.core is NOPDatadogCore)
+    }
+
+    func testListenersAreNotifiedWhenReusingHostDefaultInstance() throws {
+        // Given: the host app initialized the default instance first
+        Datadog.initialize(
+            with: Datadog.Configuration(clientToken: "host-token", env: "host-env"),
+            trackingConsent: .granted
+        )
+        let hostCore = try XCTUnwrap(CoreRegistry.default as? DatadogCore)
+        var notifiedCores: [DatadogCoreProtocol] = []
+        DatadogSDKWrapper.shared.addOnSdkInitializedListener { notifiedCores.append($0) }
+
+        // When: the React Native SDK initializes without an instance name
+        makeSdkImplementation().initialize(configuration: .mockAny(), resolve: mockResolve, reject: mockReject)
+
+        // Then: listeners waiting for initialization get the shared default instance once
+        XCTAssertTrue(DatadogSDKWrapper.shared.isInitialized)
+        XCTAssertEqual(notifiedCores.count, 1)
+        XCTAssertTrue(notifiedCores.first as? DatadogCore === hostCore)
     }
 
     func testSDKInitialization() {
@@ -431,6 +463,7 @@ class DdSdkTests: XCTestCase {
     func testEnableAllFeatures() {
         let core = MockDatadogCore()
         CoreRegistry.register(default: core)
+        DatadogSDKWrapper.shared.resolveInstance(named: CoreRegistry.defaultInstanceName)
         defer { CoreRegistry.unregisterDefault() }
 
         let configuration: DdSdkConfiguration = .mockAny()
@@ -628,6 +661,7 @@ class DdSdkTests: XCTestCase {
     func testBuildConfigurationWithCrashReport() {
         let core = MockDatadogCore()
         CoreRegistry.register(default: core)
+        DatadogSDKWrapper.shared.resolveInstance(named: CoreRegistry.defaultInstanceName)
         defer { CoreRegistry.unregisterDefault() }
 
         let rumConfiguration = makeDefaultRumConfiguration()
@@ -1869,6 +1903,7 @@ class DdSdkTests: XCTestCase {
     func testConfigurationTelemetryOverride() throws {
         let core = MockDatadogCore()
         CoreRegistry.register(default: core)
+        DatadogSDKWrapper.shared.resolveInstance(named: CoreRegistry.defaultInstanceName)
         defer { CoreRegistry.unregisterDefault() }
 
         let rumConfiguration = makeDefaultRumConfiguration()

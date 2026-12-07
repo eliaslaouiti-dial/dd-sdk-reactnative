@@ -55,6 +55,7 @@ class DdSdkNativeInitialization internal constructor(
             DatadogSDKWrapperStorage.instanceName =
                 ddSdkConfiguration.instanceName?.takeIf { it.isNotEmpty() }
         }
+        DatadogSDKWrapperStorage.isInstanceResolved = true
 
         val sdkConfiguration = buildSdkConfiguration(ddSdkConfiguration)
         val trackingConsent = buildTrackingConsent(ddSdkConfiguration.trackingConsent)

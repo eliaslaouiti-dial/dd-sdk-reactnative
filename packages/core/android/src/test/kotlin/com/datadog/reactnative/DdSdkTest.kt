@@ -185,6 +185,7 @@ internal class DdSdkTest {
         GlobalState.globalAttributes.clear()
         DatadogSDKWrapperStorage.instanceName = null
         DatadogSDKWrapperStorage.hasInitializedCore = false
+        DatadogSDKWrapperStorage.isInstanceResolved = false
     }
 
     // region initialize / nativeCrashReportEnabled

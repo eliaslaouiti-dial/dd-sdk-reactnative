@@ -36,8 +36,9 @@ public class DdSdkNativeInitialization: NSObject {
         // Keep the instance the React Native SDK already runs, so that a second initialization
         // (for example from JS after `initializeFromNative`) never switches to another instance.
         if !DatadogSDKWrapper.shared.isCoreBound {
-            DatadogSDKWrapper.shared.instanceName =
-                sdkConfiguration.instanceName.flatMap { $0.isEmpty ? nil : $0 } ?? CoreRegistry.defaultInstanceName
+            DatadogSDKWrapper.shared.resolveInstance(
+                named: sdkConfiguration.instanceName.flatMap { $0.isEmpty ? nil : $0 } ?? CoreRegistry.defaultInstanceName
+            )
         }
 
         if DatadogSDKWrapper.shared.isInitialized {
@@ -47,6 +48,11 @@ public class DdSdkNativeInitialization: NSObject {
                 id: "datadog_react_native: RN  SDK was already initialized in native",
                 message: "RN SDK was already initialized in native"
             )
+            if !DatadogSDKWrapper.shared.hasInitializedCore {
+                // The instance was started by someone else (for example the host app's default instance):
+                // listeners waiting for initialization (WebView tracking, logs) still need it.
+                DatadogSDKWrapper.shared.notifyOnSdkInitializedListeners(core: DatadogSDKWrapper.shared.core)
+            }
         } else {
             self.setVerbosityLevel(configuration: sdkConfiguration)
 
